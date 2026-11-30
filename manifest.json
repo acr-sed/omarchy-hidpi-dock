@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "alexander.dock",
+  "name": "HiDPI Dock",
+  "version": "1.0.0",
+  "author": "alexander",
+  "description": "A bottom dock for every display with crisp HiDPI icons, draggable pins and a window picker.",
+  "kinds": ["panel"],
+  "keepLoaded": true,
+  "entryPoints": { "panel": "Dock.qml" }
+}
