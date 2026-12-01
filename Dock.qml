@@ -114,6 +114,7 @@ Item {
         if (parts) {
           // Chromium uses host + "_" + path, replacing slashes with underscores.
           var host = parts[1].replace(/:\d+$/, "")
+          add("host:" + norm(host), entry.id)
           add("web:" + norm(host + "_" + (parts[2] || "/").replace(/\//g, "_")), entry.id)
         }
       }
@@ -129,6 +130,7 @@ Item {
     if (browser) {
       var key = browser[1]
       mapped = root.launchAliases.get("web:" + key) || root.launchAliases.get("crx_" + key)
+               || root.launchAliases.get("host:" + key.split("_")[0])
       if (mapped) return mapped
     }
     // This protocol handler has no URL in its desktop entry.
@@ -147,7 +149,7 @@ Item {
 
   function entryFor(id) {
     var e = DesktopEntries.byId(id)
-    if (!e) e = DesktopEntries.heuristicLookup(id)
+    if (!e && !/^(?:chrome|chromium|brave|msedge|edge)-.+-(?:default|profile_.+|guest_profile|system_profile)$/i.test(id)) e = DesktopEntries.heuristicLookup(id)
     return e
   }
 
@@ -207,6 +209,7 @@ Item {
   }
 
   property var appIcons: ({})
+  property bool iconScanFinished: false
   Timer {
     id: refreshIcons
     interval: 250
@@ -222,24 +225,45 @@ Item {
   }
   Process {
     id: iconScan
+    onExited: root.iconScanFinished = true
     command: ["python3", "-I", decodeURIComponent(Qt.resolvedUrl("app-icons.py").toString().slice("file://".length))]
     stdout: StdioCollector {
       onStreamFinished: if (text.trim()) root.appIcons = JSON.parse(text)
     }
   }
 
-  function iconSource(entry, fallback) {
-    var names = [entry && entry.icon, entry && entry.id, fallback]
-    if (fallback === "org.omarchy.agent") names.push("utilities-terminal")
-    for (var name of names) {
-      if (!name) continue
-      if (name.startsWith("/")) return Util.fileUrl(name)
-      var installed = root.appIcons[name] || root.appIcons[name.replace(/\.(svgz?|png|xpm)$/i, "")]
-      if (typeof installed === "string") return Util.fileUrl(installed)
-      var themed = Quickshell.iconPath(name, true)
-      if (themed) return themed
+  function webOrigin(entry, id) {
+    var args = entry?.command || []
+    var launcher = args.some(arg => /(^|\/)omarchy-launch-(or-focus-)?webapp$/.test(arg))
+    for (var arg of args) {
+      var url = arg.startsWith("--app=") ? arg.slice(6) : launcher ? arg : ""
+      var match = /^(https?:\/\/[a-z0-9.-]+(?::\d+)?)(?:[/?#]|$)/i.exec(url)
+      if (match) return match[1].toLowerCase()
     }
-    return ""
+    var site = /^(?:chrome|chromium|brave|msedge|edge)-([a-z0-9.-]+\.[a-z0-9-]+)_/i.exec(id)
+    return site ? "https://" + site[1].toLowerCase() : ""
+  }
+
+  function iconSources(entry, id, origin) {
+    var files = []
+    var args = entry?.command || []
+    var pwa = args.find(arg => arg.startsWith("--app-id="))
+    var pwaId = pwa ? pwa.slice(9) : ((/(?:^crx_|-)([a-p]{32})(?:-|$)/.exec(id) || [])[1])
+    var names = [entry?.icon, pwaId && "pwa:" + pwaId, entry?.id, id, entry?.startupClass, entry?.name]
+    if (origin) names.push(origin.split("//")[1])
+    if (id === "org.omarchy.agent") names.push("utilities-terminal")
+    for (var name of names) {
+      if (!name || (origin && /^(?:web-browser|internet-web-browser|application-default-icon|application-x-executable|google-chrome|chromium|brave-browser|microsoft-edge)$/.test(name))) continue
+      if (name.startsWith("/")) { files.push(Util.fileUrl(name)); continue }
+      var base = name.replace(/\.(svgz?|png|xpm)$/i, "")
+      var installed = root.appIcons[base] || root.appIcons[base.toLowerCase().replace(/\s+/g, "-")]
+      if (typeof installed === "string") files.push(Util.fileUrl(installed))
+      var themed = Quickshell.iconPath(name, true)
+      if (themed) files.push(themed)
+    }
+    if (root.iconScanFinished && origin.startsWith("https://"))
+      files.push(origin + "/favicon.ico", origin + "/apple-touch-icon.png")
+    return [...new Set(files)]
   }
 
   function launch(id) {
@@ -342,27 +366,13 @@ Item {
                   color: root.tone(root.fg, mouse.pressed ? 0.18 : (mouse.containsMouse ? 0.10 : 0))
                 }
 
-                Image {
-                  id: appImage
+                AppIcon {
                   anchors.fill: parent
-                  source: root.iconSource(cell.modelData.entry, cell.modelData.id)
-                  // Decode at physical resolution (HiDPI), not logical size.
-                  sourceSize.width: root.iconSize * Math.max(1, win.devicePixelRatio || 2)
-                  sourceSize.height: root.iconSize * Math.max(1, win.devicePixelRatio || 2)
-                  fillMode: Image.PreserveAspectFit
-                  smooth: true
-                  mipmap: true
-                  asynchronous: true
-                  opacity: cell.modelData.pinned || cell.running ? 1 : 0.7
-                }
-
-                Text {
-                  anchors.centerIn: parent
-                  visible: appImage.status === Image.Null || appImage.status === Image.Error
-                  text: root.appName(cell.modelData).split(".").pop().slice(0, 2).toUpperCase()
-                  color: root.fg
-                  font.pixelSize: 19
-                  font.bold: true
+                  readonly property string origin: root.webOrigin(cell.modelData.entry, cell.modelData.id)
+                  sources: root.iconSources(cell.modelData.entry, cell.modelData.id, origin)
+                  identity: cell.modelData.id
+                  label: cell.modelData.entry?.name || (origin ? origin.split("//")[1].replace(/^www\./, "") : identity.split(".").pop())
+                  scaleFactor: Math.max(1, win.devicePixelRatio || 2)
                 }
 
                 // Running indicator: one dot per window (max 3)
@@ -500,6 +510,11 @@ Item {
         property bool contextMenu: false
         property string targetAction: ""
         readonly property var app: root.items.find(item => item.id === appId) || null
+        MusicControls {
+          id: music
+          app: menu.app
+          origin: app ? root.webOrigin(app.entry, app.id) : ""
+        }
         readonly property var entries: {
           if (!app) return []
           var result = app.windows.map((w, i) => ({
@@ -508,6 +523,11 @@ Item {
           if (targetAction === "place" && app.entry)
             result.unshift({kind: "launchOnWorkspace", label: "Neues Fenster öffnen"})
           if (contextMenu && !targetAction) {
+            if (music.service) result.unshift(
+              {kind: "musicToggle", label: "Play/Pause", enabled: music.available("musicToggle")},
+              {kind: "musicBack", label: "Zurück", enabled: music.available("musicBack")},
+              {kind: "musicNext", label: "Nächstes Lied", enabled: music.available("musicNext")}
+            )
             if (app.entry) result.push({kind: "launch", label: app.windows.length ? "Neues Fenster" : "Öffnen"})
             if (workspaceLauncher.available && (app.entry || app.windows.length))
               result.push({kind: app.windows.length ? "chooseWorkspaceTarget" : "launchOnWorkspace",
@@ -533,7 +553,7 @@ Item {
         }
         function choose(entry) {
           var app = menu.app
-          if (!app || !entry) return
+          if (!app || !entry || entry.enabled === false) return
           if (entry.kind === "chooseCloseTarget" || entry.kind === "chooseWorkspaceTarget") {
             menu.targetAction = entry.kind === "chooseCloseTarget" ? "close" : "place"
             list.positionViewAtBeginning()
@@ -541,7 +561,8 @@ Item {
             return
           }
           menu.visible = false
-          if (entry.kind === "window" && entry.window && app.windows.includes(entry.window)) entry.window.activate()
+          if (entry.kind.startsWith("music")) music.trigger(entry.kind)
+          else if (entry.kind === "window" && entry.window && app.windows.includes(entry.window)) entry.window.activate()
           else if (entry.kind === "close" && entry.window && app.windows.includes(entry.window)) entry.window.close()
           else if (entry.kind === "launchOnWorkspace" && app.entry) workspaceLauncher.launch(app)
           else if (entry.kind === "place" && app.windows.includes(entry.window)) {
@@ -599,6 +620,8 @@ Item {
             Keys.onReturnPressed: { if (currentItem) menu.choose(currentItem.modelData) }
             delegate: Rectangle {
               id: option
+              enabled: modelData.enabled !== false
+              opacity: enabled ? 1 : 0.45
               required property var modelData
               width: list.width
               height: 32

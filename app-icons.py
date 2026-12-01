@@ -30,4 +30,13 @@ for root in dict.fromkeys(roots):
     for folder in sorted((root / "icons/hicolor").glob("*/apps"), key=size_priority):
         index_folder(folder)
     index_folder(root / "pixmaps")
+# Chromium installs a PWA's manifest artwork even when the desktop entry
+# lacks an Icon field. Only inspect the dedicated application icon folders.
+config = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+for browser in ("google-chrome", "chromium", "BraveSoftware/Brave-Browser", "microsoft-edge"):
+    for folder in sorted((config / browser).glob("*/Web Applications/Manifest Resources/*/Icons")):
+        pictures = [p for p in folder.glob("*.png") if p.stem.isascii() and p.stem.isdigit()]
+        if pictures:
+            best = min(pictures, key=lambda p: abs(int(p.stem) - 128))
+            icons.setdefault("pwa:" + folder.parent.name, str(best))
 print(json.dumps(icons))

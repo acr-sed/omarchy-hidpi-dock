@@ -26,6 +26,10 @@ Open an app from your usual launcher to see it in the dock. Right-click its icon
 
 Dots below an icon show up to three open windows. The accent color marks the active app. Pins are saved to `~/.config/omarchy/dock-pinned`, one desktop entry ID per line. The plugin reads installed desktop entries and local icon directories. It writes the pins file when you change pins or their order.
 
+For Spotifast and Spotify, the right-click menu also offers **Play/Pause**, **Zurück** and **Nächstes Lied**. The dock uses the matching MPRIS player. For the Spotify web app on Hyprland it can also send playback shortcuts to the Spotify window. Controls are dimmed while unavailable.
+
+Icons come from desktop entries, locally installed artwork and Chromium-based PWA manifests. When a web app has no usable local icon, the dock requests `/favicon.ico` and, if needed, `/apple-touch-icon.png` from its HTTPS origin. A colored monogram identifies apps whose artwork is unavailable.
+
 ## Remove
 
 ```sh
