@@ -28,7 +28,10 @@ Item {
       hl.dispatch(hl.dsp.window.move({ window = win, workspace = tostring(id), follow = true }))
       if win.workspace and win.workspace.id == id then
         hl.dispatch(hl.dsp.focus({ window = win }))
-        hl.dispatch(hl.dsp.window.fullscreen({ window = win, mode = "fullscreen", action = "set" }))
+        hl.dispatch(hl.dsp.window.fullscreen_state({ window = win, internal = 0, client = 0 }))
+        if win.floating then
+          hl.dispatch(hl.dsp.window.float({ window = win, action = "disable" }))
+        end
       end`
     Quickshell.execDetached(["hyprctl", "eval", command])
     return true

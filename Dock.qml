@@ -506,12 +506,12 @@ Item {
             kind: targetAction || "window", window: w, label: w.title || (root.appName(app) + " · Fenster " + (i + 1))
           }))
           if (targetAction === "place" && app.entry)
-            result.unshift({kind: "launchFullscreen", label: "Neues Fenster öffnen"})
+            result.unshift({kind: "launchOnWorkspace", label: "Neues Fenster öffnen"})
           if (contextMenu && !targetAction) {
             if (app.entry) result.push({kind: "launch", label: app.windows.length ? "Neues Fenster" : "Öffnen"})
             if (workspaceLauncher.available && (app.entry || app.windows.length))
-              result.push({kind: app.windows.length ? "chooseWorkspaceTarget" : "launchFullscreen",
-                           label: "Auf freiem Arbeitsbereich im Vollbild öffnen" + (app.windows.length ? " …" : "")})
+              result.push({kind: app.windows.length ? "chooseWorkspaceTarget" : "launchOnWorkspace",
+                           label: "Auf freiem Arbeitsbereich öffnen" + (app.windows.length ? " …" : "")})
             if (app.entry || app.pinned) result.push({kind: "pin", label: app.pinned ? "Vom Dock lösen" : "Im Dock behalten"})
             if (app.windows.length === 1) result.push({kind: "close", window: app.windows[0], label: "Schließen"})
             else if (app.windows.length > 1) result.push({kind: "chooseCloseTarget", label: "Schließen …"})
@@ -543,7 +543,7 @@ Item {
           menu.visible = false
           if (entry.kind === "window" && entry.window && app.windows.includes(entry.window)) entry.window.activate()
           else if (entry.kind === "close" && entry.window && app.windows.includes(entry.window)) entry.window.close()
-          else if (entry.kind === "launchFullscreen" && app.entry) workspaceLauncher.launch(app)
+          else if (entry.kind === "launchOnWorkspace" && app.entry) workspaceLauncher.launch(app)
           else if (entry.kind === "place" && app.windows.includes(entry.window)) {
             if (!workspaceLauncher.place(entry.window)) workspaceLauncher.notify("Fenster ist nicht mehr verfügbar.")
           }
@@ -576,7 +576,7 @@ Item {
             height: 28
             verticalAlignment: Text.AlignVCenter
             text: menu.targetAction === "close" ? "Welches Fenster schließen?"
-                  : menu.targetAction === "place" ? "Welches Fenster im Vollbild öffnen?"
+                  : menu.targetAction === "place" ? "Welches Fenster auf dem Arbeitsbereich öffnen?"
                   : (menu.app ? root.appName(menu.app) : "")
             color: root.tone(root.fg, 0.7)
             font.family: Style.font.family

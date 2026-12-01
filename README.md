@@ -21,7 +21,7 @@ Open an app from your usual launcher to see it in the dock. Right-click its icon
 | Click an icon | Launch a pinned app, focus its only window, or pick from its open windows by title. |
 | Middle-click | Ask the app to open another instance. |
 | Right-click | Pin or unpin the app, launch it, or choose a window to close. |
-| Right-click → **Auf freiem Arbeitsbereich im Vollbild öffnen** | On Lua-based Hyprland, open the app fullscreen on the first unused numbered workspace and switch to it. For running apps, choose a new window or an existing window by title. Apps that reuse their only window can be moved by choosing its title. |
+| Right-click → **Auf freiem Arbeitsbereich öffnen** | On Lua-based Hyprland, open the app as the only tiled window on the first unused numbered workspace and switch to it. The dock and bar stay visible. For running apps, choose a new window or an existing window by title. Apps that reuse their only window can be moved by choosing its title. |
 | Drag an icon horizontally | Reorder the dock. Pinned apps keep their relative order after login. |
 
 Dots below an icon show up to three open windows. The accent color marks the active app. Pins are saved to `~/.config/omarchy/dock-pinned`, one desktop entry ID per line. The plugin reads installed desktop entries and local icon directories. It writes the pins file when you change pins or their order.
