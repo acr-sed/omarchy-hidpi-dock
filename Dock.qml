@@ -246,6 +246,8 @@ Item {
     Quickshell.execDetached(["uwsm-app", "--", "gtk-launch", id])
   }
 
+  WorkspaceLauncher { id: workspaceLauncher; dock: root }
+
   function appName(item) {
     if (item.entry && item.entry.name) return item.entry.name
     return item.id === "org.omarchy.agent" ? "Omarchy Agent" : item.id
@@ -496,15 +498,20 @@ Item {
         id: menu
         property string appId: ""
         property bool contextMenu: false
-        property bool choosingCloseTarget: false
+        property string targetAction: ""
         readonly property var app: root.items.find(item => item.id === appId) || null
         readonly property var entries: {
           if (!app) return []
           var result = app.windows.map((w, i) => ({
-            kind: choosingCloseTarget ? "close" : "window", window: w, label: w.title || (root.appName(app) + " · Fenster " + (i + 1))
+            kind: targetAction || "window", window: w, label: w.title || (root.appName(app) + " · Fenster " + (i + 1))
           }))
-          if (contextMenu && !choosingCloseTarget) {
+          if (targetAction === "place" && app.entry)
+            result.unshift({kind: "launchFullscreen", label: "Neues Fenster öffnen"})
+          if (contextMenu && !targetAction) {
             if (app.entry) result.push({kind: "launch", label: app.windows.length ? "Neues Fenster" : "Öffnen"})
+            if (workspaceLauncher.available && (app.entry || app.windows.length))
+              result.push({kind: app.windows.length ? "chooseWorkspaceTarget" : "launchFullscreen",
+                           label: "Auf freiem Arbeitsbereich im Vollbild öffnen" + (app.windows.length ? " …" : "")})
             if (app.entry || app.pinned) result.push({kind: "pin", label: app.pinned ? "Vom Dock lösen" : "Im Dock behalten"})
             if (app.windows.length === 1) result.push({kind: "close", window: app.windows[0], label: "Schließen"})
             else if (app.windows.length > 1) result.push({kind: "chooseCloseTarget", label: "Schließen …"})
@@ -513,7 +520,7 @@ Item {
         }
         function openFor(cell, contextMenu) {
           hint.dismiss()
-          menu.choosingCloseTarget = false
+          menu.targetAction = ""
           menu.appId = cell.modelData.id
           menu.contextMenu = contextMenu
           var p = cell.mapToItem(win.contentItem, cell.width / 2, 0)
@@ -527,8 +534,8 @@ Item {
         function choose(entry) {
           var app = menu.app
           if (!app || !entry) return
-          if (entry.kind === "chooseCloseTarget") {
-            menu.choosingCloseTarget = true
+          if (entry.kind === "chooseCloseTarget" || entry.kind === "chooseWorkspaceTarget") {
+            menu.targetAction = entry.kind === "chooseCloseTarget" ? "close" : "place"
             list.positionViewAtBeginning()
             list.currentIndex = -1
             return
@@ -536,6 +543,10 @@ Item {
           menu.visible = false
           if (entry.kind === "window" && entry.window && app.windows.includes(entry.window)) entry.window.activate()
           else if (entry.kind === "close" && entry.window && app.windows.includes(entry.window)) entry.window.close()
+          else if (entry.kind === "launchFullscreen" && app.entry) workspaceLauncher.launch(app)
+          else if (entry.kind === "place" && app.windows.includes(entry.window)) {
+            if (!workspaceLauncher.place(entry.window)) workspaceLauncher.notify("Fenster ist nicht mehr verfügbar.")
+          }
           else if (entry.kind === "launch") root.launch(app.id)
           else if (entry.kind === "pin") root.togglePin(app.id)
         }
@@ -564,7 +575,9 @@ Item {
             width: parent.width - 32
             height: 28
             verticalAlignment: Text.AlignVCenter
-            text: menu.choosingCloseTarget ? "Welches Fenster schließen?" : (menu.app ? root.appName(menu.app) : "")
+            text: menu.targetAction === "close" ? "Welches Fenster schließen?"
+                  : menu.targetAction === "place" ? "Welches Fenster im Vollbild öffnen?"
+                  : (menu.app ? root.appName(menu.app) : "")
             color: root.tone(root.fg, 0.7)
             font.family: Style.font.family
             font.pixelSize: 12
